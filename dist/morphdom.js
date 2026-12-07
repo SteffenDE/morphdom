@@ -303,6 +303,17 @@ function morphdomFactory(morphAttrs2) {
         }
       }
     }
+    function unindexTree(node) {
+      var curChild = node.firstChild;
+      while (curChild) {
+        var key = getNodeKey(curChild);
+        if (key && fromNodesLookup[key] === curChild) {
+          delete fromNodesLookup[key];
+        }
+        unindexTree(curChild);
+        curChild = curChild.nextSibling;
+      }
+    }
     indexTree(fromNode);
     function handleNodeAdded(el) {
       onNodeAdded(el);
@@ -350,6 +361,9 @@ function morphdomFactory(morphAttrs2) {
         if (beforeUpdateResult === false) {
           return;
         } else if (beforeUpdateResult instanceof Element) {
+          if (beforeUpdateResult !== fromEl) {
+            unindexTree(fromEl);
+          }
           fromEl = beforeUpdateResult;
           indexTree(fromEl);
         }
