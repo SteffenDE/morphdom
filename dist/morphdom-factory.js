@@ -335,6 +335,7 @@ function morphdomFactory(morphAttrs) {
       var curToNodeKey;
       var curFromNodeKey;
       var fromNextSibling;
+      var visitedFromNodeChild;
       var toNextSibling;
       var matchingFromEl;
       outer: while (curToNodeChild) {
@@ -342,6 +343,7 @@ function morphdomFactory(morphAttrs) {
         curToNodeKey = getNodeKey(curToNodeChild);
         while (!skipFrom && curFromNodeChild) {
           fromNextSibling = curFromNodeChild.nextSibling;
+          visitedFromNodeChild = curFromNodeChild;
           if (curToNodeChild.isSameNode && curToNodeChild.isSameNode(curFromNodeChild)) {
             curToNodeChild = toNextSibling;
             curFromNodeChild = fromNextSibling;
@@ -382,6 +384,9 @@ function morphdomFactory(morphAttrs) {
               isCompatible = isCompatible !== false && compareNodeNames(curFromNodeChild, curToNodeChild);
               if (isCompatible) {
                 morphEl(curFromNodeChild, curToNodeChild);
+                if (fromNextSibling && fromNextSibling.parentNode !== fromEl) {
+                  fromNextSibling = (visitedFromNodeChild.parentNode === fromEl ? visitedFromNodeChild : curFromNodeChild).nextSibling;
+                }
               }
             } else if (curFromNodeType === TEXT_NODE || curFromNodeType == COMMENT_NODE) {
               isCompatible = true;
