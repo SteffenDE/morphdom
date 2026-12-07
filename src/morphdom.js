@@ -277,6 +277,7 @@ export default function morphdomFactory(morphAttrs) {
       var curFromNodeKey;
 
       var fromNextSibling;
+      var visitedFromNodeChild;
       var toNextSibling;
       var matchingFromEl;
 
@@ -288,6 +289,8 @@ export default function morphdomFactory(morphAttrs) {
         // walk the fromNode children all the way through
         while (!skipFrom && curFromNodeChild) {
           fromNextSibling = curFromNodeChild.nextSibling;
+          // curFromNodeChild is reassigned below if a matching element is moved before it
+          visitedFromNodeChild = curFromNodeChild;
 
           if (curToNodeChild.isSameNode && curToNodeChild.isSameNode(curFromNodeChild)) {
             curToNodeChild = toNextSibling;
@@ -364,6 +367,13 @@ export default function morphdomFactory(morphAttrs) {
                 // target DOM node.
                 // MORPH
                 morphEl(curFromNodeChild, curToNodeChild);
+
+                if (fromNextSibling && fromNextSibling.parentNode !== fromEl) {
+                  // The next sibling was keyed and morphEl moved it into another element.
+                  // Continue after the last visited child that is still in fromEl.
+                  fromNextSibling = (visitedFromNodeChild.parentNode === fromEl ?
+                    visitedFromNodeChild : curFromNodeChild).nextSibling;
+                }
               }
 
             } else if (curFromNodeType === TEXT_NODE || curFromNodeType == COMMENT_NODE) {

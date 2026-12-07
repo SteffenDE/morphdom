@@ -1895,6 +1895,43 @@ describe('morphdom' , function() {
          });
      });
 
+     describe('when the next sibling is moved into the element being morphed', function() {
+         function morph(fromHtml, toHtml, options) {
+             var container = document.createElement('div');
+             container.innerHTML = fromHtml;
+             var x = container.querySelector('#x');
+             morphdom(container, '<div>' + toHtml + '</div>', options);
+             expect(container.querySelector('#x')).to.equal(x);
+             return container.innerHTML;
+         }
+
+         it('should continue with the remaining children', function() {
+             var toHtml = '<div id="box"><p id="x">x</p><b>b</b></div><i>i</i>';
+             expect(morph('<div id="box"></div><p id="x">x</p>', toHtml)).to.equal(toHtml);
+         });
+
+         it('should remove the remaining children that are not in the target', function() {
+             var toHtml = '<div id="box"><p id="x">x</p></div>';
+             expect(morph('<div id="box"></div><p id="x">x</p><u>old</u>', toHtml)).to.equal(toHtml);
+         });
+
+         it('should discard a skipped keyed element only once', function() {
+             var toHtml = '<div id="box"><p id="x">x</p></div>';
+             var discarded = [];
+             // #box is moved before #old, then #x is moved into #box
+             expect(morph('<a id="old"></a><p id="x">x</p><div id="box"></div>', toHtml, {
+                 onNodeDiscarded: function(node) { discarded.push(node.id); }
+             })).to.equal(toHtml);
+             expect(discarded).to.deep.equal(['old']);
+         });
+
+         it('should not morph an element that onBeforeNodeDiscarded kept', function() {
+             expect(morph('<i>keep</i><p id="x">x</p><div id="box"></div>', '<div id="box"><p id="x">x</p></div><i>new</i>', {
+                 onBeforeNodeDiscarded: function(node) { return node.nodeName !== 'I'; }
+             })).to.equal('<div id="box"><p id="x">x</p></div><i>keep</i><i>new</i>');
+         });
+     });
+
      xit('should reuse DOM element with matching ID and class name (2)', function() {
          // NOTE: This test is currently failing. We need to improve the special case code
          //       for handling incompatible root nodes.
