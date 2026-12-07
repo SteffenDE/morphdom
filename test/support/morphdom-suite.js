@@ -1808,6 +1808,93 @@ describe('morphdom' , function() {
          expect(clone.textContent).to.equal('new');
      });
 
+     describe('when onBeforeElUpdated returns a clone that no longer contains a keyed element', function() {
+         // Morphs `html` into the container, redirecting #locked to its clone.
+         function morphLocked(container, clone, html) {
+             var lockedEl = container.querySelector('#locked');
+             morphdom(container, '<div>' + html + '</div>', {
+                 onBeforeElUpdated: function(fromEl) {
+                     return fromEl === lockedEl ? clone : true;
+                 }
+             });
+         }
+
+         function setup(html) {
+             var container = document.createElement('div');
+             container.innerHTML = html;
+             return {
+                 container: container,
+                 clone: container.querySelector('#locked').cloneNode(true),
+                 original: container.querySelector('#x')
+             };
+         }
+
+         [
+             ['as the only child', '<p id="x">old</p>', '<p id="x">new</p>', ''],
+             ['before an existing sibling', '<p id="x">old</p><i>s</i>', '<p id="x">new</p><i>s</i>', '<i>s</i>'],
+             ['inside a new unkeyed parent', '<b><p id="x">old</p></b>', '<b><p id="x">new</p></b>', '']
+         ].forEach(function(args) {
+             it('should not move the original element into the clone when it is added back ' + args[0], function() {
+                 var t = setup('<div id="locked">' + args[1] + '</div>');
+
+                 morphLocked(t.container, t.clone, '<div id="locked">' + args[3] + '</div>');
+                 expect(t.clone.innerHTML).to.equal(args[3]);
+
+                 morphLocked(t.container, t.clone, '<div id="locked">' + args[2] + '</div>');
+                 expect(t.clone.innerHTML).to.equal(args[2]);
+                 expect(t.container.innerHTML).to.equal('<div id="locked">' + args[1] + '</div>');
+                 expect(t.container.querySelector('#x')).to.equal(t.original);
+             });
+         });
+
+         it('should still move keyed elements from outside of the replaced element into the clone', function() {
+             var t = setup('<p id="x">old</p><div id="locked"></div>');
+
+             morphLocked(t.container, t.clone, '<div id="locked"><p id="x">new</p></div>');
+             expect(t.clone.firstChild).to.equal(t.original);
+             expect(t.container.innerHTML).to.equal('<div id="locked"></div>');
+         });
+
+         it('should still reuse keyed elements of the clone', function() {
+             var t = setup('<div id="locked"><p id="x">old</p><p id="y">y</p></div>');
+             var clonedX = t.clone.querySelector('#x');
+
+             morphLocked(t.container, t.clone, '<div id="locked"><p id="y">y</p><p id="x">new</p></div>');
+             expect(t.clone.lastChild).to.equal(clonedX);
+             expect(t.clone.innerHTML).to.equal('<p id="y">y</p><p id="x">new</p>');
+             expect(t.container.innerHTML).to.equal('<div id="locked"><p id="x">old</p><p id="y">y</p></div>');
+         });
+
+         it('should not take elements out of the original when they are added after it', function() {
+             var t = setup('<div id="locked"><p id="x">old</p></div>');
+
+             morphLocked(t.container, t.clone, '<div id="locked"></div>');
+             morphLocked(t.container, t.clone, '<div id="locked"></div><p id="x">new</p>');
+             expect(t.container.querySelector('#locked').firstChild).to.equal(t.original);
+             expect(t.container.innerHTML).to.equal('<div id="locked"><p id="x">old</p></div><p id="x">new</p>');
+         });
+
+         it('should handle clones nested in clones', function() {
+             var container = document.createElement('div');
+             container.innerHTML = '<div id="locked"><div id="inner"><p id="x">old</p></div></div>';
+             var outerClone = container.querySelector('#locked').cloneNode(true);
+             var innerEl = outerClone.querySelector('#inner');
+             var innerClone = innerEl.cloneNode(false);
+             var lockedEl = container.querySelector('#locked');
+
+             morphdom(container, '<div><div id="locked"><div id="inner"><p id="x">new</p></div></div></div>', {
+                 onBeforeElUpdated: function(fromEl) {
+                     if (fromEl === lockedEl) { return outerClone; }
+                     if (fromEl === innerEl) { return innerClone; }
+                     return true;
+                 }
+             });
+             expect(innerClone.innerHTML).to.equal('<p id="x">new</p>');
+             expect(innerEl.innerHTML).to.equal('<p id="x">old</p>');
+             expect(lockedEl.innerHTML).to.equal('<div id="inner"><p id="x">old</p></div>');
+         });
+     });
+
      xit('should reuse DOM element with matching ID and class name (2)', function() {
          // NOTE: This test is currently failing. We need to improve the special case code
          //       for handling incompatible root nodes.
