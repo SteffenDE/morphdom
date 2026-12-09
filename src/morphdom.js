@@ -157,23 +157,6 @@ export default function morphdomFactory(morphAttrs) {
       }
     }
 
-    // Removes the descendants of `node` from the lookup. Keys that meanwhile
-    // point to an element in another tree are kept.
-    function unindexTree(node) {
-      var curChild = node.firstChild;
-      while (curChild) {
-        var key = getNodeKey(curChild);
-        if (key && fromNodesLookup[key] === curChild) {
-          delete fromNodesLookup[key];
-        }
-
-        // Walk recursively
-        unindexTree(curChild);
-
-        curChild = curChild.nextSibling;
-      }
-    }
-
     indexTree(fromNode);
 
     function handleNodeAdded(el) {
@@ -238,12 +221,6 @@ export default function morphdomFactory(morphAttrs) {
         if (beforeUpdateResult === false) {
           return;
         } else if (beforeUpdateResult instanceof Element) {
-          if (beforeUpdateResult !== fromEl) {
-            // The original fromEl must stay untouched. Indexing the new tree only
-            // overwrites keys that exist in both trees, so drop the others, otherwise
-            // we'd move elements out of the original tree.
-            unindexTree(fromEl);
-          }
           fromEl = beforeUpdateResult;
           // reindex the new fromEl in case it's not in the same
           // tree as the original fromEl
