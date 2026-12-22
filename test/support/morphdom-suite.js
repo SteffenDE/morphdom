@@ -517,6 +517,90 @@ describe('morphdom' , function() {
         expect(shared.textContent).to.equal('new');
     });
 
+    function linkedTrees(first, second) {
+        var root = document.createElement('div');
+        root.innerHTML = '<main>' + first + '<template></template></main><aside>' + second + '</aside>';
+        return {
+            main: root.firstChild,
+            aside: root.lastChild,
+            template: root.querySelector('template'),
+            find: function(id) { return root.querySelector('#' + id); }
+        };
+    }
+
+    function morphLinked(trees, first, second, options) {
+        var toMain = document.createElement('main');
+        toMain.innerHTML = first + '<template></template>';
+        var toAside = document.createElement('aside');
+        toAside.innerHTML = second;
+        options = options || {};
+        options.indexInstead = new Map([[trees.template, trees.aside]]);
+        options.onBeforeCleanup = function(morph, getPendingRemoval) {
+            if (options.check) options.check(getPendingRemoval);
+            morph(trees.aside, toAside);
+        };
+        return morphdom(trees.main, toMain, options);
+    }
+
+    it('moves keyed elements to a tree that is morphed in onBeforeCleanup', function() {
+        var trees = linkedTrees('<p><b id="a">1</b></p>', '');
+        var a = trees.find('a');
+        var discarded = [];
+        morphLinked(trees, '', '<i><b id="a">2</b></i>', {
+            onNodeDiscarded: function(node) { discarded.push(node.nodeName); }
+        });
+
+        expect(trees.main.innerHTML).to.equal('<template></template>');
+        expect(trees.aside.innerHTML).to.equal('<i><b id="a">2</b></i>');
+        expect(trees.find('a')).to.equal(a);
+        expect(discarded).to.deep.equal(['P']);
+    });
+
+    it('moves keyed elements out of a tree in indexInstead', function() {
+        var trees = linkedTrees('', '<i><b id="a">1</b></i>');
+        var a = trees.find('a');
+        morphLinked(trees, '<p><b id="a">2</b></p>', '');
+
+        expect(trees.main.innerHTML).to.equal('<p><b id="a">2</b></p><template></template>');
+        expect(trees.aside.innerHTML).to.equal('');
+        expect(trees.find('a')).to.equal(a);
+    });
+
+    it('returns the closest node that is pending removal', function() {
+        var trees = linkedTrees('<p id="a"><b id="b"><i></i></b></p><p id="c"></p>', '');
+        var a = trees.find('a');
+        var b = trees.find('b');
+        var c = trees.find('c');
+        var pending;
+        morphLinked(trees, '<p id="c"></p>', '<b id="b"></b>', {
+            check: function(getPendingRemoval) {
+                pending = [a, b.firstChild, c].map(getPendingRemoval);
+            }
+        });
+
+        expect(pending[0]).to.equal(a);
+        expect(pending[1]).to.equal(a);
+        expect(pending[2]).to.equal(null);
+        expect(trees.find('a')).to.equal(null);
+        expect(trees.find('b')).to.equal(b);
+    });
+
+    it('removes unmatched nodes if onBeforeCleanup throws', function() {
+        var from = document.createElement('div');
+        from.innerHTML = '<b id="a"></b>';
+        var message;
+        try {
+            morphdom(from, '<div></div>', {
+                onBeforeCleanup: function() { throw new Error('failed'); }
+            });
+        } catch (error) {
+            message = error.message;
+        }
+
+        expect(message).to.equal('failed');
+        expect(from.innerHTML).to.equal('');
+    });
+
     it('nested duplicate ids are morphed correctly', function() {
         var el1 = document.createElement('div');
         el1.innerHTML = '<p id="hi" class="foo">A</p><p id="hi" class="bar">B</p>';

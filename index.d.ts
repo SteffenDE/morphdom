@@ -11,6 +11,11 @@ interface MorphDomOptions {
     addChild?: (parent: HTMLElement, child: HTMLElement) => void;
     childrenOnly?: boolean;
     keyedRoot?: boolean;
+    indexInstead?: Map<Node, Node>;
+    onBeforeCleanup?: (
+        morph: (fromNode: Node, toNode: Node) => Node,
+        getPendingRemoval: (node: Node) => Node | null,
+    ) => void;
 }
 
 declare function morphdom(
