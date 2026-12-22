@@ -410,7 +410,7 @@ export default function morphdomFactory(morphAttrs) {
           }
           morphEl(matchingFromEl, curToNodeChild);
         } else {
-          var onBeforeNodeAddedResult = onBeforeNodeAdded(curToNodeChild);
+          var onBeforeNodeAddedResult = onBeforeNodeAdded(curToNodeChild, fromEl);
           if (onBeforeNodeAddedResult !== false) {
             if (onBeforeNodeAddedResult) {
               curToNodeChild = onBeforeNodeAddedResult;

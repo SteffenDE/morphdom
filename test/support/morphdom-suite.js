@@ -566,6 +566,21 @@ describe('morphdom' , function() {
         expect(trees.find('a')).to.equal(a);
     });
 
+    it('calls onBeforeNodeAdded with the parent', function() {
+        var from = document.createElement('div');
+        from.innerHTML = '<p></p>';
+        var parents = [];
+        morphdom(from, '<div><p><b></b></p><i></i></div>', {
+            onBeforeNodeAdded: function(node, parent) {
+                parents.push([node.nodeName, parent]);
+                return node;
+            }
+        });
+        expect(parents.length).to.equal(2);
+        expect(parents[0][1]).to.equal(from.firstChild);
+        expect(parents[1][1]).to.equal(from);
+    });
+
     it('uses the node that onBeforeNodeMoved returns', function() {
         var toHTML = [
             '<i></i><b id="a"></b><b id="b"></b>', // before another node

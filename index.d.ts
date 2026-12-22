@@ -1,6 +1,6 @@
 interface MorphDomOptions {
     getNodeKey?: (node: Node) => any;
-    onBeforeNodeAdded?: (node: Node) => false | Node;
+    onBeforeNodeAdded?: (node: Node, parent: Node) => false | Node;
     onNodeAdded?: (node: Node) => void;
     onBeforeElUpdated?: (fromEl: HTMLElement, toEl: HTMLElement) => boolean;
     onElUpdated?: (el: HTMLElement) => void;
