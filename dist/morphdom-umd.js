@@ -300,6 +300,11 @@ var morphdom = (function() {
       };
       var childrenOnly = options.childrenOnly === true;
       var keyedRoot = options.keyedRoot === true;
+      var indexInstead = options.indexInstead;
+      var onBeforeCleanup = options.onBeforeCleanup;
+      var onBeforeNodeMoved = options.onBeforeNodeMoved || function(node) {
+        return node;
+      };
       var fromNodesLookup = /* @__PURE__ */ Object.create(null);
       var keyedRemovalList = [];
       function addKeyedRemoval(key) {
@@ -333,6 +338,7 @@ var morphdom = (function() {
         walkDiscardedChildNodes(node, skipKeyedNodes);
       }
       function indexTree(node) {
+        node = indexInstead && indexInstead.get(node) || node;
         if (node.nodeType === ELEMENT_NODE || node.nodeType === DOCUMENT_FRAGMENT_NODE2) {
           var curChild = node.firstChild;
           while (curChild) {
@@ -355,6 +361,7 @@ var morphdom = (function() {
           if (key) {
             var unmatchedFromEl = fromNodesLookup[key];
             if (unmatchedFromEl && compareNodeNames(curChild, unmatchedFromEl)) {
+              unmatchedFromEl = onBeforeNodeMoved(unmatchedFromEl, curChild.parentNode);
               curChild.parentNode.replaceChild(unmatchedFromEl, curChild);
               morphEl(unmatchedFromEl, curChild);
             } else {
@@ -439,6 +446,7 @@ var morphdom = (function() {
                       if (fromNextSibling === matchingFromEl) {
                         isCompatible = false;
                       } else {
+                        matchingFromEl = onBeforeNodeMoved(matchingFromEl, fromEl);
                         fromEl.insertBefore(matchingFromEl, curFromNodeChild);
                         if (curFromNodeKey) {
                           addKeyedRemoval(curFromNodeKey);
@@ -493,6 +501,7 @@ var morphdom = (function() {
           }
           if (curToNodeKey && (matchingFromEl = fromNodesLookup[curToNodeKey]) && compareNodeNames(matchingFromEl, curToNodeChild)) {
             if (!skipFrom) {
+              matchingFromEl = onBeforeNodeMoved(matchingFromEl, fromEl);
               addChild(fromEl, matchingFromEl);
             }
             morphEl(matchingFromEl, curToNodeChild);
@@ -518,6 +527,25 @@ var morphdom = (function() {
           specialElHandler(fromEl, toEl);
         }
       }
+      function getPendingRemoval(node) {
+        var pending = null;
+        for (var i = 0, len = keyedRemovalList.length; i < len; i++) {
+          var candidate = fromNodesLookup[keyedRemovalList[i]];
+          if (candidate && candidate.contains(node) && (!pending || pending.contains(candidate))) {
+            pending = candidate;
+          }
+        }
+        return pending;
+      }
+      function cleanup() {
+        try {
+          if (onBeforeCleanup) {
+            onBeforeCleanup(morphRoot, getPendingRemoval);
+          }
+        } finally {
+          cleanupKeyedNodes();
+        }
+      }
       function cleanupKeyedNodes() {
         for (var i = 0, len = keyedRemovalList.length; i < len; i++) {
           var elToRemove = fromNodesLookup[keyedRemovalList[i]];
@@ -525,6 +553,47 @@ var morphdom = (function() {
             removeNode(elToRemove, elToRemove.parentNode, false);
           }
         }
+      }
+      function morphRoot(fromNode2, toNode2, childrenOnly2) {
+        var morphedNode = fromNode2;
+        var morphedNodeType = morphedNode.nodeType;
+        var toNodeType = toNode2.nodeType;
+        if (!childrenOnly2) {
+          if (morphedNodeType === ELEMENT_NODE) {
+            if (toNodeType === ELEMENT_NODE) {
+              if (!compareNodeNames(fromNode2, toNode2)) {
+                onNodeDiscarded(fromNode2);
+                morphedNode = moveChildren(fromNode2, createElementNS(toNode2.nodeName, toNode2.namespaceURI));
+              }
+            } else {
+              morphedNode = toNode2;
+            }
+          } else if (morphedNodeType === TEXT_NODE || morphedNodeType === COMMENT_NODE) {
+            if (toNodeType === morphedNodeType) {
+              if (morphedNode.nodeValue !== toNode2.nodeValue) {
+                morphedNode.nodeValue = toNode2.nodeValue;
+              }
+              return morphedNode;
+            } else {
+              morphedNode = toNode2;
+            }
+          }
+        }
+        if (morphedNode === toNode2) {
+          onNodeDiscarded(fromNode2);
+        } else {
+          if (toNode2.isSameNode && toNode2.isSameNode(morphedNode)) {
+            return;
+          }
+          morphEl(morphedNode, toNode2, childrenOnly2);
+        }
+        if (!childrenOnly2 && morphedNode !== fromNode2 && fromNode2.parentNode) {
+          if (morphedNode.actualize) {
+            morphedNode = morphedNode.actualize(fromNode2.ownerDocument || doc);
+          }
+          fromNode2.parentNode.replaceChild(morphedNode, fromNode2);
+        }
+        return morphedNode;
       }
       if (keyedRoot && !childrenOnly) {
         var fromNodeKey = getNodeKey(fromNode);
@@ -539,50 +608,13 @@ var morphdom = (function() {
           }
           handleNodeAdded(toNode);
           walkDiscardedChildNodes(fromNode, false);
-          cleanupKeyedNodes();
+          cleanup();
           return toNode;
         }
       }
-      var morphedNode = fromNode;
-      var morphedNodeType = morphedNode.nodeType;
-      var toNodeType = toNode.nodeType;
-      if (!childrenOnly) {
-        if (morphedNodeType === ELEMENT_NODE) {
-          if (toNodeType === ELEMENT_NODE) {
-            if (!compareNodeNames(fromNode, toNode)) {
-              onNodeDiscarded(fromNode);
-              morphedNode = moveChildren(fromNode, createElementNS(toNode.nodeName, toNode.namespaceURI));
-            }
-          } else {
-            morphedNode = toNode;
-          }
-        } else if (morphedNodeType === TEXT_NODE || morphedNodeType === COMMENT_NODE) {
-          if (toNodeType === morphedNodeType) {
-            if (morphedNode.nodeValue !== toNode.nodeValue) {
-              morphedNode.nodeValue = toNode.nodeValue;
-            }
-            return morphedNode;
-          } else {
-            morphedNode = toNode;
-          }
-        }
-      }
-      if (morphedNode === toNode) {
-        onNodeDiscarded(fromNode);
-      } else {
-        if (toNode.isSameNode && toNode.isSameNode(morphedNode)) {
-          return;
-        }
-        morphEl(morphedNode, toNode, childrenOnly);
-        cleanupKeyedNodes();
-      }
-      if (!childrenOnly && morphedNode !== fromNode && fromNode.parentNode) {
-        if (morphedNode.actualize) {
-          morphedNode = morphedNode.actualize(fromNode.ownerDocument || doc);
-        }
-        fromNode.parentNode.replaceChild(morphedNode, fromNode);
-      }
-      return morphedNode;
+      var result = morphRoot(fromNode, toNode, childrenOnly);
+      cleanup();
+      return result;
     };
   }
   var ELEMENT_NODE, DOCUMENT_FRAGMENT_NODE2, TEXT_NODE, COMMENT_NODE;
