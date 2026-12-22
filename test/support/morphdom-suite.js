@@ -566,6 +566,31 @@ describe('morphdom' , function() {
         expect(trees.find('a')).to.equal(a);
     });
 
+    it('uses the node that onBeforeNodeMoved returns', function() {
+        var toHTML = [
+            '<i></i><b id="a"></b><b id="b"></b>', // before another node
+            '<b id="b"></b><i><b id="a"></b></i>', // in a new node
+            '<b id="b"></b><p id="c"><b id="a"></b></p>' // at the end
+        ];
+        toHTML.forEach(function(html) {
+            var from = document.createElement('div');
+            from.innerHTML = '<p id="c"></p><b id="b"></b><u><b id="a"></b></u>';
+            var a = from.querySelector('#a');
+            var other = a.cloneNode();
+            var moved = [];
+            morphdom(from, '<div>' + html + '</div>', {
+                onBeforeNodeMoved: function(node) {
+                    if (node !== a) return node;
+                    moved.push(node.id);
+                    return other;
+                }
+            });
+            expect(moved).to.deep.equal(['a']);
+            expect(from.querySelector('#a')).to.equal(other);
+            expect(from.innerHTML).to.equal(html);
+        });
+    });
+
     it('returns the closest node that is pending removal', function() {
         var trees = linkedTrees('<p id="a"><b id="b"><i></i></b></p><p id="c"></p>', '');
         var a = trees.find('a');

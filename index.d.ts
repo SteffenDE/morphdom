@@ -12,6 +12,7 @@ interface MorphDomOptions {
     childrenOnly?: boolean;
     keyedRoot?: boolean;
     indexInstead?: Map<Node, Node>;
+    onBeforeNodeMoved?: (node: Node, newParent: Node) => Node;
     onBeforeCleanup?: (
         morph: (fromNode: Node, toNode: Node) => Node,
         getPendingRemoval: (node: Node) => Node | null,

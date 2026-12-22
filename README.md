@@ -102,6 +102,7 @@ to proceed with morphing for that branch, otherwise the current fromEl tree is u
 - **keyedRoot** (`Boolean`) - If `true` then a root node whose key differs from the target root node's key will be replaced instead of updated in place. Matching keyed descendants are preserved. Defaults to `false`.
 - **indexInstead** (`Map<Node, Node>`) - When `morphdom` indexes the keyed descendants of a key of this map, it indexes the descendants of the value instead. Use this if another part of the document belongs to the `fromNode` tree.
 - **onBeforeCleanup** (`Function(morph, getPendingRemoval)`) - Called before keyed nodes without a match are removed. `morph(fromNode, toNode)` morphs another tree that shares the index of keyed nodes, so nodes can move between the trees. `getPendingRemoval(node)` returns the closest keyed node around `node` that has no match yet, or `null`.
+- **onBeforeNodeMoved** (`Function(node, newParent)`) - Called before a keyed node of the original tree moves to `newParent`. Must return the node to use, which is usually `node`.
 - **skipFromChildren** (`Function(fromEl)`) - called when indexing a the `fromEl` tree. False by default. Return `true` to skip indexing the from tree, which will keep current items in place after patch rather than removing them when not found in the `toEl`.
 
 ```javascript

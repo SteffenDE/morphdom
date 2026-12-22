@@ -58,6 +58,7 @@ export default function morphdomFactory(morphAttrs) {
     var keyedRoot = options.keyedRoot === true;
     var indexInstead = options.indexInstead;
     var onBeforeCleanup = options.onBeforeCleanup;
+    var onBeforeNodeMoved = options.onBeforeNodeMoved || function(node) { return node; };
 
     // This object is used as a lookup to quickly find all keyed elements in the original DOM tree.
     var fromNodesLookup = Object.create(null);
@@ -175,6 +176,7 @@ export default function morphdomFactory(morphAttrs) {
           // if we find a duplicate #id node in cache, replace `el` with cache value
           // and morph it to the child node.
           if (unmatchedFromEl && compareNodeNames(curChild, unmatchedFromEl)) {
+            unmatchedFromEl = onBeforeNodeMoved(unmatchedFromEl, curChild.parentNode);
             curChild.parentNode.replaceChild(unmatchedFromEl, curChild);
             morphEl(unmatchedFromEl, curChild);
           } else {
@@ -312,6 +314,7 @@ export default function morphdomFactory(morphAttrs) {
                       // NOTE: We use insertBefore instead of replaceChild because we want to go through
                       // the `removeNode()` function for the node that is being discarded so that
                       // all lifecycle hooks are correctly invoked
+                      matchingFromEl = onBeforeNodeMoved(matchingFromEl, fromEl);
                       fromEl.insertBefore(matchingFromEl, curFromNodeChild);
 
                       // fromNextSibling = curFromNodeChild.nextSibling;
@@ -401,7 +404,10 @@ export default function morphdomFactory(morphAttrs) {
         // to the end
         if (curToNodeKey && (matchingFromEl = fromNodesLookup[curToNodeKey]) && compareNodeNames(matchingFromEl, curToNodeChild)) {
           // MORPH
-          if(!skipFrom){ addChild(fromEl, matchingFromEl); }
+          if(!skipFrom){
+            matchingFromEl = onBeforeNodeMoved(matchingFromEl, fromEl);
+            addChild(fromEl, matchingFromEl);
+          }
           morphEl(matchingFromEl, curToNodeChild);
         } else {
           var onBeforeNodeAddedResult = onBeforeNodeAdded(curToNodeChild);
