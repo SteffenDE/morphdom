@@ -482,7 +482,10 @@ export default function morphdomFactory(morphAttrs) {
           if (toNodeType === ELEMENT_NODE) {
             if (!compareNodeNames(fromNode, toNode)) {
               onNodeDiscarded(fromNode);
-              morphedNode = moveChildren(fromNode, createElementNS(toNode.nodeName, toNode.namespaceURI));
+              morphedNode = createElementNS(toNode.nodeName, toNode.namespaceURI);
+              // the from node can belong to another document
+              fromNode.ownerDocument.adoptNode(morphedNode);
+              moveChildren(fromNode, morphedNode);
             }
           } else {
             // Going from an element node to a text node
