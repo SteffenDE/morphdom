@@ -521,7 +521,9 @@ function morphdomFactory(morphAttrs2) {
           if (toNodeType === ELEMENT_NODE) {
             if (!compareNodeNames(fromNode2, toNode2)) {
               onNodeDiscarded(fromNode2);
-              morphedNode = moveChildren(fromNode2, createElementNS(toNode2.nodeName, toNode2.namespaceURI));
+              morphedNode = createElementNS(toNode2.nodeName, toNode2.namespaceURI);
+              fromNode2.ownerDocument.adoptNode(morphedNode);
+              moveChildren(fromNode2, morphedNode);
             }
           } else {
             morphedNode = toNode2;
