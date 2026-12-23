@@ -214,8 +214,10 @@ function morphdomFactory(morphAttrs) {
     };
     var fromNodesLookup = /* @__PURE__ */ Object.create(null);
     var keyedRemovalList = [];
+    var isKeyedRemoval = /* @__PURE__ */ Object.create(null);
     function addKeyedRemoval(key) {
       keyedRemovalList.push(key);
+      isKeyedRemoval[key] = true;
     }
     function walkDiscardedChildNodes(node, skipKeyedNodes) {
       if (node.nodeType === ELEMENT_NODE) {
@@ -435,14 +437,13 @@ function morphdomFactory(morphAttrs) {
       }
     }
     function getPendingRemoval(node) {
-      var pending = null;
-      for (var i = 0, len = keyedRemovalList.length; i < len; i++) {
-        var candidate = fromNodesLookup[keyedRemovalList[i]];
-        if (candidate && candidate.contains(node) && (!pending || pending.contains(candidate))) {
-          pending = candidate;
+      for (; node; node = node.parentNode) {
+        var key = getNodeKey(node);
+        if (key && isKeyedRemoval[key] && fromNodesLookup[key] === node) {
+          return node;
         }
       }
-      return pending;
+      return null;
     }
     function cleanup() {
       try {
