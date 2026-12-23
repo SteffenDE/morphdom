@@ -56,13 +56,19 @@ export default function morphdomFactory(morphAttrs) {
     var addChild = options.addChild || function(parent, child){ return parent.appendChild(child); };
     var childrenOnly = options.childrenOnly === true;
     var keyedRoot = options.keyedRoot === true;
+    var indexInstead = options.indexInstead;
+    var onBeforeCleanup = options.onBeforeCleanup;
+    var onBeforeNodeMoved = options.onBeforeNodeMoved || function(node) { return node; };
 
     // This object is used as a lookup to quickly find all keyed elements in the original DOM tree.
     var fromNodesLookup = Object.create(null);
     var keyedRemovalList = [];
 
+    var isKeyedRemoval = Object.create(null);
+
     function addKeyedRemoval(key) {
       keyedRemovalList.push(key);
+      isKeyedRemoval[key] = true;
     }
 
     function walkDiscardedChildNodes(node, skipKeyedNodes) {
@@ -141,6 +147,7 @@ export default function morphdomFactory(morphAttrs) {
     // }
 
     function indexTree(node) {
+      node = (indexInstead && indexInstead.get(node)) || node;
       if (node.nodeType === ELEMENT_NODE || node.nodeType === DOCUMENT_FRAGMENT_NODE) {
         var curChild = node.firstChild;
         while (curChild) {
@@ -172,6 +179,7 @@ export default function morphdomFactory(morphAttrs) {
           // if we find a duplicate #id node in cache, replace `el` with cache value
           // and morph it to the child node.
           if (unmatchedFromEl && compareNodeNames(curChild, unmatchedFromEl)) {
+            unmatchedFromEl = onBeforeNodeMoved(unmatchedFromEl, curChild.parentNode);
             curChild.parentNode.replaceChild(unmatchedFromEl, curChild);
             morphEl(unmatchedFromEl, curChild);
           } else {
@@ -309,6 +317,7 @@ export default function morphdomFactory(morphAttrs) {
                       // NOTE: We use insertBefore instead of replaceChild because we want to go through
                       // the `removeNode()` function for the node that is being discarded so that
                       // all lifecycle hooks are correctly invoked
+                      matchingFromEl = onBeforeNodeMoved(matchingFromEl, fromEl);
                       fromEl.insertBefore(matchingFromEl, curFromNodeChild);
 
                       // fromNextSibling = curFromNodeChild.nextSibling;
@@ -398,10 +407,13 @@ export default function morphdomFactory(morphAttrs) {
         // to the end
         if (curToNodeKey && (matchingFromEl = fromNodesLookup[curToNodeKey]) && compareNodeNames(matchingFromEl, curToNodeChild)) {
           // MORPH
-          if(!skipFrom){ addChild(fromEl, matchingFromEl); }
+          if(!skipFrom){
+            matchingFromEl = onBeforeNodeMoved(matchingFromEl, fromEl);
+            addChild(fromEl, matchingFromEl);
+          }
           morphEl(matchingFromEl, curToNodeChild);
         } else {
-          var onBeforeNodeAddedResult = onBeforeNodeAdded(curToNodeChild);
+          var onBeforeNodeAddedResult = onBeforeNodeAdded(curToNodeChild, fromEl);
           if (onBeforeNodeAddedResult !== false) {
             if (onBeforeNodeAddedResult) {
               curToNodeChild = onBeforeNodeAddedResult;
@@ -427,6 +439,30 @@ export default function morphdomFactory(morphAttrs) {
       }
     } // END: morphChildren(...)
 
+    // Returns the closest node around `node` that will be removed, or null.
+    // A keyed node can still be matched until onBeforeCleanup returns.
+    function getPendingRemoval(node) {
+      for (; node; node = node.parentNode) {
+        var key = getNodeKey(node);
+        if (key && isKeyedRemoval[key] && fromNodesLookup[key] === node) {
+          return node;
+        }
+      }
+      return null;
+    }
+
+    // Removes the keyed nodes that no "to node" matched. A node is deleted
+    // from fromNodesLookup when it is matched.
+    function cleanup() {
+      try {
+        if (onBeforeCleanup) {
+          onBeforeCleanup(morphRoot, getPendingRemoval);
+        }
+      } finally {
+        cleanupKeyedNodes();
+      }
+    }
+
     function cleanupKeyedNodes() {
       for (var i=0, len=keyedRemovalList.length; i<len; i++) {
         var elToRemove = fromNodesLookup[keyedRemovalList[i]];
@@ -434,6 +470,68 @@ export default function morphdomFactory(morphAttrs) {
           removeNode(elToRemove, elToRemove.parentNode, false);
         }
       }
+    }
+
+    function morphRoot(fromNode, toNode, childrenOnly) {
+      var morphedNode = fromNode;
+      var morphedNodeType = morphedNode.nodeType;
+      var toNodeType = toNode.nodeType;
+
+      if (!childrenOnly) {
+        // Handle the case where we are given two DOM nodes that are not
+        // compatible (e.g. <div> --> <span> or <div> --> TEXT)
+        if (morphedNodeType === ELEMENT_NODE) {
+          if (toNodeType === ELEMENT_NODE) {
+            if (!compareNodeNames(fromNode, toNode)) {
+              onNodeDiscarded(fromNode);
+              morphedNode = createElementNS(toNode.nodeName, toNode.namespaceURI);
+              // the from node can belong to another document
+              fromNode.ownerDocument.adoptNode(morphedNode);
+              moveChildren(fromNode, morphedNode);
+            }
+          } else {
+            // Going from an element node to a text node
+            morphedNode = toNode;
+          }
+        } else if (morphedNodeType === TEXT_NODE || morphedNodeType === COMMENT_NODE) { // Text or comment node
+          if (toNodeType === morphedNodeType) {
+            if (morphedNode.nodeValue !== toNode.nodeValue) {
+              morphedNode.nodeValue = toNode.nodeValue;
+            }
+
+            return morphedNode;
+          } else {
+            // Text node to something else
+            morphedNode = toNode;
+          }
+        }
+      }
+
+      if (morphedNode === toNode) {
+        // The "to node" was not compatible with the "from node" so we had to
+        // toss out the "from node" and use the "to node"
+        onNodeDiscarded(fromNode);
+      } else {
+        if (toNode.isSameNode && toNode.isSameNode(morphedNode)) {
+          return;
+        }
+
+        morphEl(morphedNode, toNode, childrenOnly);
+      }
+
+      if (!childrenOnly && morphedNode !== fromNode && fromNode.parentNode) {
+        if (morphedNode.actualize) {
+          morphedNode = morphedNode.actualize(fromNode.ownerDocument || doc);
+        }
+        // If we had to swap out the from node with a new node because the old
+        // node was not compatible with the target node then we need to
+        // replace the old DOM node in the original DOM tree. This is only
+        // possible if the original DOM node was part of a DOM tree which
+        // we know is the case if it has a parent node.
+        fromNode.parentNode.replaceChild(morphedNode, fromNode);
+      }
+
+      return morphedNode;
     }
 
     if (keyedRoot && !childrenOnly) {
@@ -453,74 +551,14 @@ export default function morphdomFactory(morphAttrs) {
 
         handleNodeAdded(toNode);
         walkDiscardedChildNodes(fromNode, false);
-        cleanupKeyedNodes();
+        cleanup();
         return toNode;
       }
     }
 
-    var morphedNode = fromNode;
-    var morphedNodeType = morphedNode.nodeType;
-    var toNodeType = toNode.nodeType;
-
-    if (!childrenOnly) {
-      // Handle the case where we are given two DOM nodes that are not
-      // compatible (e.g. <div> --> <span> or <div> --> TEXT)
-      if (morphedNodeType === ELEMENT_NODE) {
-        if (toNodeType === ELEMENT_NODE) {
-          if (!compareNodeNames(fromNode, toNode)) {
-            onNodeDiscarded(fromNode);
-            morphedNode = moveChildren(fromNode, createElementNS(toNode.nodeName, toNode.namespaceURI));
-          }
-        } else {
-          // Going from an element node to a text node
-          morphedNode = toNode;
-        }
-      } else if (morphedNodeType === TEXT_NODE || morphedNodeType === COMMENT_NODE) { // Text or comment node
-        if (toNodeType === morphedNodeType) {
-          if (morphedNode.nodeValue !== toNode.nodeValue) {
-            morphedNode.nodeValue = toNode.nodeValue;
-          }
-
-          return morphedNode;
-        } else {
-          // Text node to something else
-          morphedNode = toNode;
-        }
-      }
-    }
-
-    if (morphedNode === toNode) {
-      // The "to node" was not compatible with the "from node" so we had to
-      // toss out the "from node" and use the "to node"
-      onNodeDiscarded(fromNode);
-    } else {
-      if (toNode.isSameNode && toNode.isSameNode(morphedNode)) {
-        return;
-      }
-
-      morphEl(morphedNode, toNode, childrenOnly);
-
-      // We now need to loop over any keyed nodes that might need to be
-      // removed. We only do the removal if we know that the keyed node
-      // never found a match. When a keyed node is matched up we remove
-      // it out of fromNodesLookup and we use fromNodesLookup to determine
-      // if a keyed node has been matched up or not
-      cleanupKeyedNodes();
-    }
-
-    if (!childrenOnly && morphedNode !== fromNode && fromNode.parentNode) {
-      if (morphedNode.actualize) {
-        morphedNode = morphedNode.actualize(fromNode.ownerDocument || doc);
-      }
-      // If we had to swap out the from node with a new node because the old
-      // node was not compatible with the target node then we need to
-      // replace the old DOM node in the original DOM tree. This is only
-      // possible if the original DOM node was part of a DOM tree which
-      // we know is the case if it has a parent node.
-      fromNode.parentNode.replaceChild(morphedNode, fromNode);
-    }
-
-    return morphedNode;
+    var result = morphRoot(fromNode, toNode, childrenOnly);
+    cleanup();
+    return result;
   };
 }
 

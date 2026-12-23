@@ -1,6 +1,6 @@
 interface MorphDomOptions {
     getNodeKey?: (node: Node) => any;
-    onBeforeNodeAdded?: (node: Node) => false | Node;
+    onBeforeNodeAdded?: (node: Node, parent: Node) => false | Node;
     onNodeAdded?: (node: Node) => void;
     onBeforeElUpdated?: (fromEl: HTMLElement, toEl: HTMLElement) => boolean;
     onElUpdated?: (el: HTMLElement) => void;
@@ -11,6 +11,12 @@ interface MorphDomOptions {
     addChild?: (parent: HTMLElement, child: HTMLElement) => void;
     childrenOnly?: boolean;
     keyedRoot?: boolean;
+    indexInstead?: Map<Node, Node>;
+    onBeforeNodeMoved?: (node: Node, newParent: Node) => Node;
+    onBeforeCleanup?: (
+        morph: (fromNode: Node, toNode: Node) => Node,
+        getPendingRemoval: (node: Node) => Node | null,
+    ) => void;
 }
 
 declare function morphdom(
