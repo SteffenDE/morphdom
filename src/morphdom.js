@@ -64,8 +64,11 @@ export default function morphdomFactory(morphAttrs) {
     var fromNodesLookup = Object.create(null);
     var keyedRemovalList = [];
 
+    var isKeyedRemoval = Object.create(null);
+
     function addKeyedRemoval(key) {
       keyedRemovalList.push(key);
+      isKeyedRemoval[key] = true;
     }
 
     function walkDiscardedChildNodes(node, skipKeyedNodes) {
@@ -439,14 +442,13 @@ export default function morphdomFactory(morphAttrs) {
     // Returns the closest node around `node` that will be removed, or null.
     // A keyed node can still be matched until onBeforeCleanup returns.
     function getPendingRemoval(node) {
-      var pending = null;
-      for (var i=0, len=keyedRemovalList.length; i<len; i++) {
-        var candidate = fromNodesLookup[keyedRemovalList[i]];
-        if (candidate && candidate.contains(node) && (!pending || pending.contains(candidate))) {
-          pending = candidate;
+      for (; node; node = node.parentNode) {
+        var key = getNodeKey(node);
+        if (key && isKeyedRemoval[key] && fromNodesLookup[key] === node) {
+          return node;
         }
       }
-      return pending;
+      return null;
     }
 
     // Removes the keyed nodes that no "to node" matched. A node is deleted
